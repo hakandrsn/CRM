@@ -1,0 +1,68 @@
+version: '3.8'
+
+services:
+  # ============================================
+  # PostgreSQL Database
+  # ============================================
+  db:
+    image: postgres:18-alpine
+    container_name: crm-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: crm
+      POSTGRES_DB: crm
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U admin -d crm']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    # networks:
+    #   - crm-network
+
+  # ============================================
+  # ERP API Service
+  # ============================================
+  # api:
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile
+  #   container_name: crm-api
+  #   restart: unless-stopped
+  #   depends_on:
+  #     db:
+  #       condition: service_healthy
+  #   environment:
+  #     NODE_ENV: production
+  #     APP_NAME: crm-api
+  #     APP_PORT: 3000
+  #     PG_HOST: db
+  #     PG_PORT: 5432
+  #     PG_USERNAME: admin
+  #     PG_PASSWORD: our-crm
+  #     PG_DATABASE_NAME: crm
+  #     PG_DATABASE_SCHEMA: public
+  #     JWT_SECRET: super-secret-jwt-key-minimum-32-characters-here
+  #     JWT_ACCESS_EXPIRATION: 1h
+  #     JWT_REFRESH_EXPIRATION: 7d
+  #     CORS_ORIGINS: http://localhost:3000,http://localhost:4200
+  #     THROTTLE_TTL: 60
+  #     THROTTLE_LIMIT: 100
+  #     BRUTE_FORCE_MAX_ATTEMPTS: 5
+  #     BRUTE_FORCE_LOCKOUT_MINUTES: 15
+  #   ports:
+  #     - '3000:3000'
+  #   networks:
+  #     - crm-network
+
+volumes:
+  postgres_data:
+    driver: local
+
+# networks:
+#   crm-network:
+#     driver: bridge
