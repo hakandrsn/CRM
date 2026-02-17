@@ -1,8 +1,11 @@
-import { Entity, Column, Index } from 'typeorm';
+import { Entity, Column, Index, ManyToOne, JoinColumn } from 'typeorm';
 import { Exclude } from 'class-transformer';
 import { BaseEntity } from '../../shared/entities/base.entity.js';
 import { Role } from '../enums/role.enum.js';
+import type { UserPermissionRule } from '../../permission/interfaces/permission-rule.interface.js';
 import { UserStatus } from '../enums/user-status.enum.js';
+import { Company } from '../../company/entities/company.entity.js';
+import { CompanyRole } from '../../company-role/entities/company-role.entity.js';
 
 /**
  * User attributes — JSONB'de saklanan şirkete özel dinamik veriler.
@@ -81,8 +84,13 @@ export class User extends BaseEntity {
   @Column({ type: 'boolean', default: true })
   isActive!: boolean;
 
-  @Column({ type: 'uuid', nullable: true })
-  companyId!: string | null;
+  @Column({ type: 'uuid' })
+  @Index()
+  companyId!: string;
+
+  @ManyToOne(() => Company)
+  @JoinColumn({ name: 'companyId' })
+  company?: Company;
 
   /** Departman — sık sorgulanan alan, JSONB'den entity'ye taşındı. */
   @Column({ type: 'varchar', length: 100, nullable: true })
@@ -103,11 +111,44 @@ export class User extends BaseEntity {
   @Column({ type: 'uuid', nullable: true })
   managerId!: string | null;
 
+  @ManyToOne(() => User)
+  @JoinColumn({ name: 'managerId' })
+  manager?: User;
+
+  /**
+   * Dinamik Rol.
+   * Eğer atanmışsa, kullanıcının yetkileri bu rolden gelir.
+   * Atanmamışsa, standart role (enum) defaults kullanılır.
+   */
+  @Column({ type: 'uuid', nullable: true })
+  @Index()
+  companyRoleId!: string | null;
+
+  @ManyToOne(() => CompanyRole)
+  @JoinColumn({ name: 'companyRoleId' })
+  companyRole?: CompanyRole;
+
   // ============================================
   // Dynamic Data (JSONB)
   // ============================================
 
-  /** Şirkete özel dinamik alanlar. */
+  /** Şirkete özel dinamik alanlar. GIN Index veritabanında oluşturulmalı. */
   @Column({ type: 'jsonb', default: {} })
+  // Kullandığımız TypeORM sürümü @Index({ using: 'gin' }) desteklemiyorsa
+  // bu index migration ile manuel eklenmelidir:
+  // CREATE INDEX IDX_users_attributes ON users USING GIN (attributes);
   attributes!: UserAttributes;
+
+  // ============================================
+  // Permissions (JSONB)
+  // ============================================
+
+  /**
+   * Kullanıcıya özel modül bazlı yetki override'ları.
+   * null → PERSONAL kullanıcı, yetki yok (role default'u geçerli).
+   * [] → Yetkili kullanıcı, henüz override atanmamış (role default'u geçerli).
+   * [{...}] → Role default'u + user-specific override'lar.
+   */
+  @Column({ type: 'jsonb', nullable: true, default: null })
+  permissions!: UserPermissionRule[] | null;
 }

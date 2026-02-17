@@ -3,6 +3,7 @@ import { Exclude, Expose } from 'class-transformer';
 import { Role } from '../enums/role.enum.js';
 import { UserStatus } from '../enums/user-status.enum.js';
 import type { UserAttributes } from '../entities/user.entity.js';
+import type { UserPermissionRule } from '../../permission/interfaces/permission-rule.interface.js';
 
 /**
  * User response DTO — passwordHash ve refreshToken hariç.
@@ -87,4 +88,20 @@ export class UserResponseDto {
   @Expose()
   @ApiProperty({ example: '2026-02-16T12:00:00.000Z' })
   updatedAt!: Date;
+
+  @Expose()
+  @ApiPropertyOptional({
+    description: "Kullanıcıya özel modül bazlı yetki override'ları",
+    example: [
+      {
+        subject: 'Invoice',
+        action: 'read',
+        granted: true,
+        grantedBy: 'admin-uuid',
+        grantedAt: '2026-02-17T10:00:00.000Z',
+      },
+    ],
+    nullable: true,
+  })
+  permissions!: UserPermissionRule[] | null;
 }

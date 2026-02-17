@@ -9,6 +9,9 @@ import { SharedModule } from './shared/shared.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { UserModule } from './user/user.module.js';
 import { CaslModule } from './casl/casl.module.js';
+import { PermissionModule } from './permission/permission.module.js';
+import { CompanyModule } from './company/company.module.js';
+import { CompanyRoleModule } from './company-role/company-role.module.js';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from './auth/guards/permissions.guard.js';
 import { CorrelationIdMiddleware } from './shared/middleware/correlation-id.middleware.js';
@@ -58,6 +61,9 @@ import type { IncomingMessage } from 'node:http';
     AuthModule,
     UserModule,
     CaslModule,
+    PermissionModule,
+    CompanyModule,
+    CompanyRoleModule,
   ],
   controllers: [AppController],
   providers: [

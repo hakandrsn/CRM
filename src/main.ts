@@ -62,10 +62,7 @@ async function bootstrap() {
     .setVersion('1.0')
     .addBearerAuth()
     .addTag('Auth', 'Kimlik doğrulama ve token yönetimi')
-    .addTag(
-      '🧪 Test Playground',
-      "Geçici test endpoint'leri (silinecek)",
-    )
+    .addTag('🧪 Test Playground', "Geçici test endpoint'leri (silinecek)")
     .build();
 
   const document = SwaggerModule.createDocument(app, swaggerConfig);
@@ -78,9 +75,7 @@ async function bootstrap() {
   await app.listen(port);
 
   logger.log(`🚀 CRM API çalışıyor: http://localhost:${String(port)}/api`);
-  logger.log(
-    `📚 Swagger UI: http://localhost:${String(port)}/api/docs`,
-  );
+  logger.log(`📚 Swagger UI: http://localhost:${String(port)}/api/docs`);
 }
 
 void bootstrap();

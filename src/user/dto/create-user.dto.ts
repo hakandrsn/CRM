@@ -6,9 +6,15 @@ import {
   IsOptional,
   IsEnum,
   IsDateString,
+  ValidateIf,
+  IsArray,
+  ValidateNested,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import { Role } from '../enums/role.enum.js';
+import { AssignPermissionDto } from '../../permission/dto/assign-permission.dto.js';
+import { IsUUID } from 'class-validator';
 
 /**
  * CreateUserDto — Yeni kullanıcı/personel oluşturma.
@@ -20,6 +26,7 @@ export class CreateUserDto {
   email!: string;
 
   @ApiPropertyOptional({ example: 'StrongP@ss1', minLength: 8 })
+  @ValidateIf((o: CreateUserDto) => !o.identityNumber)
   @IsOptional()
   @IsString()
   @MinLength(8)
@@ -47,10 +54,20 @@ export class CreateUserDto {
     example: '12345678901',
     description: 'TC Kimlik No veya Pasaport No',
   })
+  @ValidateIf((o: CreateUserDto) => !o.password)
   @IsOptional()
   @IsString()
   @MaxLength(20)
   identityNumber?: string;
+
+  @ApiPropertyOptional({
+    example: '123e4567-e89b-12d3-a456-426614174000',
+    description:
+      'Kullanıcının bağlı olduğu şirket ID (Sadece Super Admin atayabilir)',
+  })
+  @IsOptional()
+  @IsUUID()
+  companyId?: string;
 
   @ApiPropertyOptional({ example: '+905551234567' })
   @IsOptional()
@@ -79,4 +96,15 @@ export class CreateUserDto {
   @IsOptional()
   @IsDateString()
   birthDate?: string;
+
+  @ApiPropertyOptional({
+    type: [AssignPermissionDto],
+    description:
+      "Kullanıcıya özel yetkiler. Gönderilmezse rol'e göre varsayılan yetkiler atanır.",
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AssignPermissionDto)
+  permissions?: AssignPermissionDto[];
 }

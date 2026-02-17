@@ -7,9 +7,11 @@ import { Module, Global } from '@nestjs/common';
  * İçerik: BaseEntity, DTOs, Decorators, Filters, Interceptors, Constants
  * Not: Filter ve Interceptor'lar main.ts'de global olarak register ediliyor.
  */
+import { CryptoService } from './services/crypto.service.js';
+
 @Global()
 @Module({
-  providers: [],
-  exports: [],
+  providers: [CryptoService],
+  exports: [CryptoService],
 })
 export class SharedModule {}

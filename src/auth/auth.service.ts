@@ -7,6 +7,7 @@ import {
   UserAlreadyExistsException,
   UserNotFoundException,
 } from '../shared/exceptions/business.exception.js';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { plainToInstance } from 'class-transformer';
@@ -17,6 +18,7 @@ import { AuthResponseDto } from './dto/auth-response.dto.js';
 import type { JwtPayload } from './dto/jwt-payload.dto.js';
 import { UserResponseDto } from '../user/dto/user-response.dto.js';
 import { Role } from '../user/enums/role.enum.js';
+import { UserLoggedInEvent } from '../user/events/user-logged-in.event.js';
 import * as bcrypt from 'bcrypt';
 
 @Injectable()
@@ -25,6 +27,7 @@ export class AuthService {
     private readonly userService: UserService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   /**
@@ -50,9 +53,13 @@ export class AuthService {
       sub: userDto.id,
       email: userDto.email,
       role: userDto.role,
+      companyId: userDto.companyId ?? undefined,
     });
 
-    await this.userService.updateRefreshToken(userDto.id, tokens.refreshToken);
+    this.eventEmitter.emit(
+      'auth.login_success',
+      new UserLoggedInEvent(userDto.id, tokens.refreshToken),
+    );
 
     return {
       accessToken: tokens.accessToken,
@@ -91,9 +98,13 @@ export class AuthService {
       sub: user.id,
       email: user.email,
       role: user.role,
+      companyId: user.companyId ?? undefined,
     });
 
-    await this.userService.updateRefreshToken(user.id, tokens.refreshToken);
+    this.eventEmitter.emit(
+      'auth.login_success',
+      new UserLoggedInEvent(user.id, tokens.refreshToken),
+    );
 
     return {
       accessToken: tokens.accessToken,
@@ -135,9 +146,13 @@ export class AuthService {
         sub: user.id,
         email: user.email,
         role: user.role,
+        companyId: user.companyId ?? undefined,
       });
 
-      await this.userService.updateRefreshToken(user.id, tokens.refreshToken);
+      this.eventEmitter.emit(
+        'auth.login_success',
+        new UserLoggedInEvent(user.id, tokens.refreshToken),
+      );
 
       return tokens;
     } catch {
@@ -174,13 +189,23 @@ export class AuthService {
 
     const [accessToken, refreshToken] = await Promise.all([
       this.jwtService.signAsync(
-        { sub: payload.sub, email: payload.email, role: payload.role },
+        {
+          sub: payload.sub,
+          email: payload.email,
+          role: payload.role,
+          companyId: payload.companyId,
+        },
         {
           expiresIn: accessExpiration as `${number}${'s' | 'm' | 'h' | 'd'}`,
         },
       ),
       this.jwtService.signAsync(
-        { sub: payload.sub, email: payload.email, role: payload.role },
+        {
+          sub: payload.sub,
+          email: payload.email,
+          role: payload.role,
+          companyId: payload.companyId,
+        },
         {
           expiresIn: refreshExpiration as `${number}${'s' | 'm' | 'h' | 'd'}`,
         },

@@ -85,4 +85,16 @@ export class UserFilterDto {
   @IsOptional()
   @IsEnum({ ASC: 'ASC', DESC: 'DESC' })
   sortOrder?: 'ASC' | 'DESC';
+
+  @ApiPropertyOptional({
+    description: 'Dynamic attributes filter',
+    example: { department: 'IT' },
+  })
+  @IsOptional()
+  attributes?: Record<string, string>;
+
+  @ApiPropertyOptional({ example: 'uuid-of-company' })
+  @IsOptional()
+  @IsString()
+  companyId?: string;
 }

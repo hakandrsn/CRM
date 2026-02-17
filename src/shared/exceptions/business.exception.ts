@@ -94,3 +94,9 @@ export class InvalidRefreshTokenException extends BusinessException {
     );
   }
 }
+
+export class ResourceNotFoundException extends BusinessException {
+  constructor(resource: string, id: string | number) {
+    super(`${resource} bulunamadı: ${id}`, 'CRM-RSC-001', HttpStatus.NOT_FOUND);
+  }
+}

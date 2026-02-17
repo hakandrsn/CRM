@@ -14,7 +14,7 @@ import type { AppAbility } from '../../casl/casl-ability.factory.js';
 /**
  * PermissionsGuard — @CheckPolicies() decorator ile tanımlanan
  * policy handler'ları çalıştırır. Yetkileri CaslCacheService üzerinden
- * (in-memory cache) alır.
+ * (in-memory cache) alır. Cache miss olduğunda DB'den user permissions çekilir.
  */
 @Injectable()
 export class PermissionsGuard implements CanActivate {
@@ -23,7 +23,7 @@ export class PermissionsGuard implements CanActivate {
     private readonly caslCacheService: CaslCacheService,
   ) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const policyHandlers =
       this.reflector.get<PolicyHandler[]>(
         CHECK_POLICIES_KEY,
@@ -42,7 +42,8 @@ export class PermissionsGuard implements CanActivate {
       throw new ForbiddenException('Kullanıcı bilgisi bulunamadı');
     }
 
-    const ability = this.caslCacheService.getAbility(user);
+    // getAbility artık async (cache miss → DB lookup)
+    const ability = await this.caslCacheService.getAbility(user);
 
     const hasPermission = policyHandlers.every((handler) =>
       this.execPolicyHandler(handler, ability),

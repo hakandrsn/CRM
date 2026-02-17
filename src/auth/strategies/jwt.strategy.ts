@@ -22,11 +22,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     userId: string;
     email: string;
     role: string;
+    companyId?: string;
   } {
     return {
       userId: payload.sub,
       email: payload.email,
       role: payload.role,
+      companyId: payload.companyId,
     };
   }
 }

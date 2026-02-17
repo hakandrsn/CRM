@@ -1,11 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   UserAlreadyExistsException,
   UserNotFoundException,
 } from '../shared/exceptions/business.exception.js';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { plainToInstance } from 'class-transformer';
-import * as bcrypt from 'bcrypt';
+import { CryptoService } from '../shared/services/crypto.service.js';
 import { UserRepository } from './user.repository.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
@@ -14,8 +14,12 @@ import { UserResponseDto } from './dto/user-response.dto.js';
 import { Role } from './enums/role.enum.js';
 import { PaginatedResponseDto } from '../shared/dto/paginated-response.dto.js';
 import type { User } from './entities/user.entity.js';
-
-const SALT_ROUNDS = 12;
+import {
+  getDefaultPermissionsForRole,
+  type RolePermissionDef,
+} from '../permission/role-defaults.config.js';
+import type { UserPermissionRule } from '../permission/interfaces/permission-rule.interface.js';
+import type { JwtUserPayload } from '../shared/decorators/current-user.decorator.js';
 
 /**
  * UserService — Business Logic katmanı.
@@ -26,6 +30,7 @@ export class UserService {
   constructor(
     private readonly userRepository: UserRepository,
     private readonly eventEmitter: EventEmitter2,
+    private readonly cryptoService: CryptoService,
   ) {}
 
   // ============================================
@@ -42,7 +47,22 @@ export class UserService {
 
   async findAll(
     filter: UserFilterDto,
+    currentUser?: JwtUserPayload,
   ): Promise<PaginatedResponseDto<UserResponseDto>> {
+    // Tenant Isolation
+    if (currentUser && currentUser.companyId) {
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-comparison
+      if (currentUser.role === Role.SUPER_ADMIN) {
+        // SUPER_ADMIN: Default to own company if not specified
+        if (!filter.companyId) {
+          filter.companyId = currentUser.companyId;
+        }
+      } else {
+        // Other roles: STRICTLY Force own company
+        filter.companyId = currentUser.companyId;
+      }
+    }
+
     const { data, total } =
       await this.userRepository.findWithPagination(filter);
 
@@ -60,11 +80,26 @@ export class UserService {
     );
   }
 
-  async findOneOrFail(id: string): Promise<User> {
+  async findOneOrFail(id: string, currentUser?: JwtUserPayload): Promise<User> {
     const user = await this.userRepository.findById(id);
     if (!user) {
       throw new UserNotFoundException(id);
     }
+
+    // Tenant Isolation Check
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-comparison
+    if (currentUser && currentUser.role !== Role.SUPER_ADMIN) {
+      if (
+        user.companyId &&
+        currentUser.companyId &&
+        user.companyId !== currentUser.companyId
+      ) {
+        // Farklı şirketin verisine erişmeye çalışıyor -> 404 gibi davran
+        // veya 403 Forbidden. Güvenlik için 404 daha iyidir (varlığını gizler).
+        throw new UserNotFoundException(id);
+      }
+    }
+
     return user;
   }
 
@@ -78,7 +113,11 @@ export class UserService {
    * - Password yoksa & identityNumber varsa: default şifre olarak hash'ler.
    * - İkisi de yoksa: passwordHash null kalır (login yapamaz).
    */
-  async create(dto: CreateUserDto): Promise<UserResponseDto> {
+  async create(
+    dto: CreateUserDto,
+    currentUser?: JwtUserPayload,
+    headerCompanyId?: string,
+  ): Promise<UserResponseDto> {
     const exists = await this.userRepository.existsByEmail(dto.email);
     if (exists) {
       throw new UserAlreadyExistsException(dto.email);
@@ -87,9 +126,62 @@ export class UserService {
     let passwordHash: string | null = null;
 
     if (dto.password) {
-      passwordHash = await bcrypt.hash(dto.password, SALT_ROUNDS);
+      passwordHash = await this.cryptoService.hash(dto.password);
     } else if (dto.identityNumber) {
-      passwordHash = await bcrypt.hash(dto.identityNumber, SALT_ROUNDS);
+      passwordHash = await this.cryptoService.hash(dto.identityNumber);
+    }
+
+    const role = dto.role ?? Role.PERSONAL;
+
+    // ============================================
+    // Permissions: custom varsa onu kullan, yoksa role default
+    // ============================================
+    let permissions: UserPermissionRule[] | null = null;
+
+    if (role !== Role.PERSONAL) {
+      if (dto.permissions && dto.permissions.length > 0) {
+        // Frontend'den gelen custom permissions
+        permissions = dto.permissions.map((p) => ({
+          subject: p.subject,
+          action: p.action,
+          granted: p.granted,
+          grantedBy: 'system',
+          grantedAt: new Date().toISOString(),
+        })) as UserPermissionRule[];
+      } else {
+        // Role default permissions
+        const defaults: RolePermissionDef[] =
+          getDefaultPermissionsForRole(role);
+        permissions = defaults.map((d) => ({
+          subject: d.subject,
+          action: d.action,
+          granted: d.granted,
+          grantedBy: 'system',
+          grantedAt: new Date().toISOString(),
+        })) as UserPermissionRule[];
+      }
+    }
+
+    // ============================================
+    // Company Logic
+    // ============================================
+    let companyId = dto.companyId;
+
+    if (currentUser) {
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-comparison
+      if (currentUser.role === Role.SUPER_ADMIN) {
+        // SUPER_ADMIN: DTO > Header > Own Company
+        companyId = dto.companyId || headerCompanyId || currentUser.companyId;
+      } else {
+        // Other roles: Force own company
+        companyId = currentUser.companyId;
+      }
+    }
+
+    if (!companyId) {
+      throw new BadRequestException(
+        'Company ID is required. Super Admins must provide a companyId via body or header.',
+      );
     }
 
     const user = await this.userRepository.createAndSave({
@@ -97,7 +189,7 @@ export class UserService {
       passwordHash,
       firstName: dto.firstName,
       lastName: dto.lastName,
-      role: dto.role ?? Role.PERSONAL,
+      role,
       identityNumber: dto.identityNumber ?? null,
       phone: dto.phone ?? null,
       department: dto.department ?? null,
@@ -105,6 +197,8 @@ export class UserService {
       hireDate: dto.hireDate ? new Date(dto.hireDate) : null,
       birthDate: dto.birthDate ? new Date(dto.birthDate) : null,
       attributes: {},
+      permissions,
+      companyId: companyId,
     });
 
     return plainToInstance(UserResponseDto, user, {
@@ -151,7 +245,7 @@ export class UserService {
    */
   async setPassword(id: string, password: string): Promise<void> {
     await this.findOneOrFail(id);
-    const hash = await bcrypt.hash(password, SALT_ROUNDS);
+    const hash = await this.cryptoService.hash(password);
     await this.userRepository.updateById(id, { passwordHash: hash });
   }
 
@@ -184,7 +278,7 @@ export class UserService {
     if (!hashedPassword) {
       return false;
     }
-    return bcrypt.compare(plainPassword, hashedPassword);
+    return this.cryptoService.compare(plainPassword, hashedPassword);
   }
 
   async updateRefreshToken(
@@ -192,7 +286,7 @@ export class UserService {
     refreshToken: string | null,
   ): Promise<void> {
     if (refreshToken) {
-      const hashed = await bcrypt.hash(refreshToken, SALT_ROUNDS);
+      const hashed = await this.cryptoService.hash(refreshToken);
       await this.userRepository.updateById(userId, {
         refreshToken: hashed,
       });

@@ -10,6 +10,7 @@ import {
   ParseUUIDPipe,
   HttpCode,
   HttpStatus,
+  Headers,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -26,10 +27,14 @@ import { UserFilterDto } from './dto/user-filter.dto.js';
 import { SetPasswordDto } from './dto/set-password.dto.js';
 import { ChangeRoleDto } from './dto/change-role.dto.js';
 import { UserResponseDto } from './dto/user-response.dto.js';
-import { CheckPolicies } from '../auth/decorators/check-policies.decorator.js';
+import {
+  CurrentUser,
+  JwtUserPayload,
+} from '../shared/decorators/current-user.decorator.js';
 import { Action } from '../casl/enums/action.enum.js';
 import { Subject } from '../casl/enums/subject.enum.js';
 import { PaginatedResponseDto } from '../shared/dto/paginated-response.dto.js';
+import { CheckPolicies } from '../auth/decorators/check-policies.decorator.js';
 
 /**
  * UserController — Skinny Controller.
@@ -48,8 +53,9 @@ export class UserController {
   @ApiResponse({ status: 200, description: 'Kullanıcı listesi' })
   async findAll(
     @Query() filter: UserFilterDto,
+    @CurrentUser() user: JwtUserPayload,
   ): Promise<PaginatedResponseDto<UserResponseDto>> {
-    return this.userService.findAll(filter);
+    return this.userService.findAll(filter, user);
   }
 
   @Get(':id')
@@ -60,9 +66,10 @@ export class UserController {
   @ApiResponse({ status: 404, description: 'Kullanıcı bulunamadı' })
   async findOne(
     @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: JwtUserPayload,
   ): Promise<UserResponseDto> {
-    const user = await this.userService.findOneOrFail(id);
-    return plainToInstance(UserResponseDto, user, {
+    const foundUser = await this.userService.findOneOrFail(id, user);
+    return plainToInstance(UserResponseDto, foundUser, {
       excludeExtraneousValues: true,
     });
   }
@@ -72,8 +79,12 @@ export class UserController {
   @ApiOperation({ summary: 'Yeni kullanıcı/personel oluştur' })
   @ApiResponse({ status: 201, type: UserResponseDto })
   @ApiResponse({ status: 409, description: 'Email zaten kayıtlı' })
-  async create(@Body() dto: CreateUserDto): Promise<UserResponseDto> {
-    return this.userService.create(dto);
+  async create(
+    @Body() dto: CreateUserDto,
+    @CurrentUser() user: JwtUserPayload,
+    @Headers('x-company-id') headerCompanyId?: string,
+  ): Promise<UserResponseDto> {
+    return this.userService.create(dto, user, headerCompanyId);
   }
 
   @Patch(':id')

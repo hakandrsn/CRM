@@ -106,6 +106,46 @@ export function mapDatabaseError(
         message: 'İşlem zaman aşımına uğradı',
       };
 
+    // ============================================
+    // 22001 — String Data Right Truncation
+    // ============================================
+    case '22001':
+      return {
+        status: HttpStatus.BAD_REQUEST,
+        message: 'Veri çok uzun, lütfen kısaltın',
+        detail: error.detail,
+      };
+
+    // ============================================
+    // 22003 — Numeric Value Out of Range
+    // ============================================
+    case '22003':
+      return {
+        status: HttpStatus.BAD_REQUEST,
+        message: 'Sayısal değer limitlerin dışında',
+        detail: error.detail,
+      };
+
+    // ============================================
+    // 22007 — Invalid Datetime Format
+    // ============================================
+    case '22007':
+      return {
+        status: HttpStatus.BAD_REQUEST,
+        message: 'Geçersiz tarih/saat formatı',
+        detail: error.detail,
+      };
+
+    // ============================================
+    // 42703 — Undefined Column (Development error mostly)
+    // ============================================
+    case '42703':
+      return {
+        status: HttpStatus.INTERNAL_SERVER_ERROR,
+        message: 'Veritabanı şema hatası',
+        detail: error.detail,
+      };
+
     default:
       return null;
   }

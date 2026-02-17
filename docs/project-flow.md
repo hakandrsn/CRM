@@ -11,12 +11,12 @@
 
 ### Temel Konseptler
 
-| Kavram | Açıklama |
-|--------|----------|
-| **User = Personel** | Sistemdeki her kullanıcı aynı zamanda bir çalışandır. `User` entity'si hem auth hem personel bilgilerini taşır. |
-| **Company** | Şirket/organizasyon. Her user bir company'ye aittir. Multi-tenant yapıda çalışır. |
-| **Role & Permission** | CASL tabanlı yetkilendirme. Her kullanıcının rolüne göre erişim hakları belirlenir. |
-| **JSONB Attributes** | Şirkete özel dinamik alanlar. Her company farklı metadata tanımlayabilir (departman, unvan, vb.). |
+| Kavram                | Açıklama                                                                                                        |
+| --------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **User = Personel**   | Sistemdeki her kullanıcı aynı zamanda bir çalışandır. `User` entity'si hem auth hem personel bilgilerini taşır. |
+| **Company**           | Şirket/organizasyon. Her user bir company'ye aittir. Multi-tenant yapıda çalışır.                               |
+| **Role & Permission** | CASL tabanlı yetkilendirme. Her kullanıcının rolüne göre erişim hakları belirlenir.                             |
+| **JSONB Attributes**  | Şirkete özel dinamik alanlar. Her company farklı metadata tanımlayabilir (departman, unvan, vb.).               |
 
 ### Kullanıcı Tipleri
 
@@ -121,11 +121,11 @@ Her modül aşağıdaki katman yapısına uymalıdır. **Fat Service, Skinny Con
 - [x] `PermissionsGuard` — `@CheckPolicies()` decorator ile çalışır
 - [x] Role enum: `SUPER_ADMIN`, `ADMIN`, `MANAGER`, `USER`
 - [x] Action enum: `Manage`, `Create`, `Read`, `Update`, `Delete`
-- [x] Subject enum: `All`, `User`, `Company`
-- [ ] Company-scoped permissions (ADMIN sadece kendi şirketini yönetir)
+- [x] Subject enum: `All`, `User`, `Company`, `Contact`, `Invoice`, `Task`, `Report`, `Notification`, `Dashboard`, `File`
+- [x] Company-scoped permissions (Tenant Isolation: SUPER_ADMIN hariç herkes kısıtlı)
 - [ ] Field-level security (hassas alanlar role'e göre filtreleme)
-- [ ] Permission assignment UI/API (dinamik yetki atama)
-- [ ] `permissions.changed` event'i fırlatma mekanizması
+- [x] Permission assignment API (dinamik yetki atama)
+- [x] `permissions.changed` event'i fırlatma mekanizması
 
 ---
 
@@ -138,6 +138,9 @@ Her modül aşağıdaki katman yapısına uymalıdır. **Fat Service, Skinny Con
 - [x] `UserRepository` (custom) — data access layer ayrıldı
 - [x] `UserService` sadece business logic
 - [x] `UserController` — 7 CRUD endpoint
+- [x] **Event-Driven Auth:** `AuthService` artık `UserService`'i çağırmıyor, `auth.login_success` event'i fırlatıyor.
+- [x] **Performance:** `UserRepository.findWithPagination` artık relation'ları `leftJoinAndSelect` ile çekiyor (N+1 fix).
+- [x] **Database:** `User.attributes` için GIN Index infrastructure hazırlandı (Migration gerektirir).
 
 ### Entity & Enum Güncellemeleri
 
@@ -184,13 +187,28 @@ Yetkili Kullanıcı (Admin/Manager)
 - [x] Role, status, department, isActive filtreleme
 - [x] Sıralama (createdAt, firstName, lastName, email, department, hireDate)
 
+### Company & Data Isolation
+
+- [x] **Standart Kullanıcılar:** Yeni kullanıcı oluştururken `companyId` gönderilse bile yoksayılır, işlem yapan kullanıcının kendi şirketine eklenir.
+- [x] **Super Admin:**
+  - Body içinde `companyId` gönderirse o şirkete ekler.
+  - Header'da `x-company-id` gönderirse o şirkete ekler.
+  - Hiçbiri yoksa kendi şirketine ekler.
+- [x] Öncelik Sırası: `DTO > Header > CurrentUser.companyId`
+
 ---
 
-## 📋 Faz 5 — Gelişmiş Yetkilendirme 📌
+## 📋 Faz 5 — Gelişmiş Yetkilendirme ✅ (Kısmi)
 
-> **Durum: PLANLANACAK**
+> **Durum: MODÜL BAZLI YETKİ SİSTEMİ TAMAMLANDI**
 
-- [ ] Dinamik permission assignment (role'e değil user'a özel yetkiler)
+- [x] Dinamik permission assignment (role'e değil user'a özel yetkiler)
+  - [x] User entity üzerinde JSONB `permissions` kolonu
+  - [x] `UserPermissionRule` interface (subject, action, granted, grantedBy, grantedAt)
+  - [x] `PermissionModule` (Service + Controller + DTOs)
+  - [x] `CaslAbilityFactory` role + user-override birleştirme
+  - [x] `CaslCacheService` async DB lookup (cache miss → permissions çekme)
+  - [x] `PermissionsGuard` async güncelleme
 - [ ] Permission groups / templates
 - [ ] Company-scoped CASL rules (her şirketin kendi yetki matrisi)
 - [ ] Field-level security interceptor (salary, personal_phone gizleme)
@@ -228,11 +246,11 @@ Yetkili Kullanıcı (Admin/Manager)
 
 ## 🧪 Test Stratejisi
 
-| Katman | Araç | Kapsam |
-|--------|------|--------|
-| Unit Test | Jest | Service, Repository, Guard, Interceptor |
-| E2E Test | Supertest | Auth flow, CRUD, permission checks |
-| Manual Test | Swagger UI + `app.controller.ts` | Geçici playground (sonra silinecek) |
+| Katman      | Araç                             | Kapsam                                  |
+| ----------- | -------------------------------- | --------------------------------------- |
+| Unit Test   | Jest                             | Service, Repository, Guard, Interceptor |
+| E2E Test    | Supertest                        | Auth flow, CRUD, permission checks      |
+| Manual Test | Swagger UI + `app.controller.ts` | Geçici playground (sonra silinecek)     |
 
 > `app.controller.ts` sadece geliştirme sürecinde test playground'u olarak kullanılıyor.
 > Swagger'da `🧪 Test Playground` tag'i ile işaretli. Production'a gitmeden silinecek.

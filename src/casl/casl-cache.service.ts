@@ -5,6 +5,9 @@ import {
   AppAbility,
   CaslUser,
 } from './casl-ability.factory.js';
+import { UserRepository } from '../user/user.repository.js';
+import { CompanyRoleRepository } from '../company-role/company-role.repository.js';
+import type { UserPermissionRule } from '../permission/interfaces/permission-rule.interface.js';
 
 interface CacheEntry {
   ability: AppAbility;
@@ -16,6 +19,9 @@ interface CacheEntry {
  * TTL mekanizması (5 dakika) ile otomatik expire.
  * EventEmitter2 ile 'permissions.changed' event'ini dinleyerek cache invalidate eder.
  *
+ * Cache miss olduğunda DB'den user permissions'ı çekerek
+ * CaslAbilityFactory'ye role + user-specific override'ları birlikte geçirir.
+ *
  * İleride Redis'e geçildiğinde bu servisin implementasyonu değişir,
  * interface aynı kalır.
  */
@@ -25,7 +31,11 @@ export class CaslCacheService implements OnModuleDestroy {
   private readonly TTL_MS = 5 * 60 * 1000; // 5 dakika
   private cleanupInterval: ReturnType<typeof setInterval>;
 
-  constructor(private readonly caslAbilityFactory: CaslAbilityFactory) {
+  constructor(
+    private readonly caslAbilityFactory: CaslAbilityFactory,
+    private readonly userRepository: UserRepository,
+    private readonly companyRoleRepository: CompanyRoleRepository,
+  ) {
     // Her dakika expired entry'leri temizle
     this.cleanupInterval = setInterval(() => this.cleanup(), 60_000);
   }
@@ -36,16 +46,19 @@ export class CaslCacheService implements OnModuleDestroy {
 
   /**
    * Kullanıcının ability'sini cache'den al veya hesapla.
+   * Cache miss olduğunda DB'den user permissions çekilir.
    */
-  getAbility(user: CaslUser): AppAbility {
+  async getAbility(user: CaslUser): Promise<AppAbility> {
     const cached = this.cache.get(user.userId);
 
     if (cached && cached.expiresAt > Date.now()) {
       return cached.ability;
     }
 
-    // Cache miss veya expired — yeniden hesapla
-    const ability = this.caslAbilityFactory.createForUser(user);
+    // Cache miss veya expired — DB'den permissions çek
+    const enrichedUser = await this.enrichUserWithPermissions(user);
+
+    const ability = this.caslAbilityFactory.createForUser(enrichedUser);
     this.cache.set(user.userId, {
       ability,
       expiresAt: Date.now() + this.TTL_MS,
@@ -75,6 +88,34 @@ export class CaslCacheService implements OnModuleDestroy {
   @OnEvent('permissions.changed')
   handlePermissionsChanged(payload: { userId: string }): void {
     this.invalidate(payload.userId);
+  }
+
+  /**
+   * CaslUser'a DB'den (User ve CompanyRole) permissions bilgisini ekle.
+   */
+  private async enrichUserWithPermissions(user: CaslUser): Promise<CaslUser> {
+    const dbUser = await this.userRepository.findById(user.userId);
+
+    if (!dbUser) {
+      return user;
+    }
+
+    let rolePermissions: UserPermissionRule[] = [];
+    if (dbUser.companyRoleId) {
+      const companyRole = await this.companyRoleRepository.findById(
+        dbUser.companyRoleId,
+      );
+      if (companyRole && companyRole.isActive) {
+        rolePermissions = companyRole.permissions;
+      }
+    }
+
+    return {
+      ...user,
+      companyRoleId: dbUser.companyRoleId,
+      rolePermissions: rolePermissions,
+      permissions: dbUser.permissions,
+    };
   }
 
   /**

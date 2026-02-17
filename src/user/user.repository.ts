@@ -58,6 +58,13 @@ export class UserRepository {
     const limit = filter.limit ?? 10;
     qb.skip((page - 1) * limit).take(limit);
 
+    // N+1 çözüm: İlişkileri join ile çek
+    qb.leftJoinAndSelect('user.company', 'company');
+    qb.leftJoinAndSelect('user.companyRole', 'companyRole');
+    qb.leftJoinAndSelect('user.manager', 'manager');
+    // Manager'ın rolünü de görmek isteyebiliriz (opsiyonel ama genelde istenir)
+    qb.leftJoinAndSelect('manager.companyRole', 'managerCompanyRole');
+
     const [data, total] = await qb.getManyAndCount();
     return { data, total };
   }
@@ -97,6 +104,21 @@ export class UserRepository {
     if (filter.isActive !== undefined) {
       qb.andWhere('user.isActive = :isActive', {
         isActive: filter.isActive,
+      });
+    }
+
+    if (filter.attributes) {
+      Object.entries(filter.attributes).forEach(([key, value]) => {
+        qb.andWhere(`user.attributes ->> :key${key} = :value${key}`, {
+          [`key${key}`]: key,
+          [`value${key}`]: value,
+        });
+      });
+    }
+
+    if (filter.companyId) {
+      qb.andWhere('user.companyId = :companyId', {
+        companyId: filter.companyId,
       });
     }
 
